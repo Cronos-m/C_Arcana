@@ -8,6 +8,7 @@ import { renderCollectionView, bindCollectionEvents } from "./ui/collection.js";
 import {
   renderLearnHomeView,
   renderLessonStudyView,
+  renderQuizIntroView,
   renderQuizView,
   renderQuizResultView,
   bindLearnEvents
@@ -25,15 +26,29 @@ let selectedCardId = null;
 let settingsFeedback = null;
 let confirmResetState = false;
 
-// Estado activo de estudio y evaluación
-let learnMode = "home"; // "home" | "study" | "quiz" | "result"
+let learnMode = "home"; // "home" | "study" | "quizIntro" | "quiz" | "result"
 let activeLessonId = null;
 let studyCardIndex = 0;
 let quizSession = null;
 let quizResult = null;
+let quizIntroTimer = null;
 
-applyTheme(state.settings.theme);
-document.documentElement.lang = state.settings.language;
+let deferredInstallPrompt = null;
+let installBannerDismissed = false;
+
+function clearQuizIntroTimer() {
+  if (quizIntroTimer) {
+    clearTimeout(quizIntroTimer);
+    quizIntroTimer = null;
+  }
+}
+
+function syncDocumentPreferences() {
+  applyTheme(state.settings.theme);
+  document.documentElement.lang = state.settings.language || "es";
+}
+
+syncDocumentPreferences();
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -41,15 +56,39 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  installBannerDismissed = false;
+  render();
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  render();
+});
+
+async function triggerPwaInstall() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  try {
+    await deferredInstallPrompt.userChoice;
+  } catch (_) {
+    // Ignorado si el usuario cierra el diálogo
+  }
+  deferredInstallPrompt = null;
+  render();
+}
+
 function setState(updater) {
   const next = typeof updater === "function" ? updater(structuredClone(state)) : updater;
   state = saveState(next);
-  applyTheme(state.settings.theme);
-  document.documentElement.lang = state.settings.language;
+  syncDocumentPreferences();
   render();
 }
 
 function navigate(view) {
+  clearQuizIntroTimer();
   currentView = view;
   settingsFeedback = null;
   confirmResetState = false;
@@ -61,6 +100,7 @@ function navigate(view) {
 }
 
 function startLesson(lessonId) {
+  clearQuizIntroTimer();
   const lesson = LESSONS.find((l) => l.id === lessonId);
   if (!lesson) return;
   activeLessonId = lesson.id;
@@ -71,10 +111,26 @@ function startLesson(lessonId) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+function beginQuizWithIntro(sessionObj) {
+  clearQuizIntroTimer();
+  quizSession = sessionObj;
+  learnMode = "quizIntro";
+  currentView = "learn";
+  render();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+
+  quizIntroTimer = setTimeout(() => {
+    if (currentView === "learn" && learnMode === "quizIntro" && quizSession) {
+      learnMode = "quiz";
+      render();
+    }
+  }, 1350);
+}
+
 function startLessonQuiz(lessonId) {
   const lesson = LESSONS.find((l) => l.id === lessonId);
   if (!lesson) return;
-  quizSession = {
+  beginQuizWithIntro({
     type: "lesson",
     targetId: lesson.id,
     sectionId: lesson.sectionId,
@@ -85,16 +141,13 @@ function startLessonQuiz(lessonId) {
     answeredOptionId: null,
     correctCount: 0,
     failedCardIds: []
-  };
-  learnMode = "quiz";
-  render();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  });
 }
 
 function startCumulativeExam(examId) {
   const exam = CUMULATIVE_EXAMS.find((e) => e.id === examId);
   if (!exam) return;
-  quizSession = {
+  beginQuizWithIntro({
     type: "cumulative",
     targetId: exam.id,
     sectionId: exam.sectionId,
@@ -105,11 +158,7 @@ function startCumulativeExam(examId) {
     answeredOptionId: null,
     correctCount: 0,
     failedCardIds: []
-  };
-  learnMode = "quiz";
-  currentView = "learn";
-  render();
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  });
 }
 
 function finishQuizSession() {
@@ -222,8 +271,7 @@ function handleImportFile(file) {
     }
 
     state = saveState(validation.state);
-    applyTheme(state.settings.theme);
-    document.documentElement.lang = state.settings.language;
+    syncDocumentPreferences();
     settingsFeedback = {
       type: "ok",
       text: t(state.settings.language, "importSuccessMsg")
@@ -235,6 +283,24 @@ function handleImportFile(file) {
     render();
   };
   reader.readAsText(file);
+}
+
+function renderInstallBanner(lang) {
+  if (!deferredInstallPrompt || installBannerDismissed) return "";
+  return `
+    <div class="container" style="padding-top:0;padding-bottom:0;">
+      <div class="install-banner">
+        <div>
+          <strong>${t(lang, "installTitle")}</strong>
+          <p>${t(lang, "installDesc")}</p>
+        </div>
+        <div class="install-actions">
+          <button type="button" class="btn-install" id="btn-pwa-install">${t(lang, "installAction")}</button>
+          <button type="button" class="btn-dismiss" id="btn-pwa-dismiss">${t(lang, "dismissAction")}</button>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 function renderTopbar(lang) {
@@ -288,17 +354,30 @@ function render() {
   } else if (currentView === "learn") {
     if (learnMode === "study") {
       const lesson = LESSONS.find((l) => l.id === activeLessonId);
-      bodyHtml = renderLessonStudyView({ lesson, cardIndex: studyCardIndex });
+      bodyHtml = renderLessonStudyView({ state, lesson, cardIndex: studyCardIndex });
+    } else if (learnMode === "quizIntro" && quizSession) {
+      bodyHtml = renderQuizIntroView({ state, session: quizSession });
     } else if (learnMode === "quiz" && quizSession) {
-      bodyHtml = renderQuizView({ session: quizSession });
+      bodyHtml = renderQuizView({ state, session: quizSession });
     } else if (learnMode === "result" && quizResult) {
-      bodyHtml = renderQuizResultView({ result: quizResult });
+      bodyHtml = renderQuizResultView({ state, result: quizResult });
     } else {
       bodyHtml = renderLearnHomeView({ state });
     }
   }
 
-  appEl.innerHTML = `${renderTopbar(lang)}<main>${bodyHtml}</main>${renderBottomNav(lang)}`;
+  appEl.innerHTML = `${renderTopbar(lang)}${renderInstallBanner(lang)}<main>${bodyHtml}</main>${renderBottomNav(lang)}`;
+
+  const installBtn = appEl.querySelector("#btn-pwa-install");
+  if (installBtn) installBtn.addEventListener("click", triggerPwaInstall);
+
+  const dismissBtn = appEl.querySelector("#btn-pwa-dismiss");
+  if (dismissBtn) {
+    dismissBtn.addEventListener("click", () => {
+      installBannerDismissed = true;
+      render();
+    });
+  }
 
   appEl.querySelectorAll("[data-nav]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -350,6 +429,7 @@ function render() {
       onStartLesson: startLesson,
       onStartExam: startCumulativeExam,
       onBackToLearnHome: () => {
+        clearQuizIntroTimer();
         learnMode = "home";
         quizSession = null;
         render();
@@ -368,6 +448,13 @@ function render() {
           render();
         } else {
           startLessonQuiz(lesson.id);
+        }
+      },
+      onEnterQuizFromIntro: () => {
+        clearQuizIntroTimer();
+        if (quizSession) {
+          learnMode = "quiz";
+          render();
         }
       },
       onAnswerOption: (optionId) => {
