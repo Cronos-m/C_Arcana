@@ -1,0 +1,82 @@
+Coloca aquí una imagen por carta (.jpg, .png o .webp), con estos nombres exactos:
+
+el-loco.jpg   <- El Loco
+el-mago.jpg   <- El Mago
+la-sacerdotisa.jpg   <- La Sacerdotisa
+la-emperatriz.jpg   <- La Emperatriz
+el-emperador.jpg   <- El Emperador
+el-hierofante.jpg   <- El Hierofante
+los-enamorados.jpg   <- Los Enamorados
+el-carro.jpg   <- El Carro
+la-fuerza.jpg   <- La Fuerza
+el-ermitano.jpg   <- El Ermitaño
+la-rueda.jpg   <- La Rueda
+la-justicia.jpg   <- La Justicia
+el-colgado.jpg   <- El Colgado
+la-muerte.jpg   <- La Muerte
+la-templanza.jpg   <- La Templanza
+el-diablo.jpg   <- El Diablo
+la-torre.jpg   <- La Torre
+la-estrella.jpg   <- La Estrella
+la-luna.jpg   <- La Luna
+el-sol.jpg   <- El Sol
+el-juicio.jpg   <- El Juicio
+el-mundo.jpg   <- El Mundo
+as-de-bastos.jpg   <- As de Bastos
+dos-de-bastos.jpg   <- Dos de Bastos
+tres-de-bastos.jpg   <- Tres de Bastos
+cuatro-de-bastos.jpg   <- Cuatro de Bastos
+cinco-de-bastos.jpg   <- Cinco de Bastos
+seis-de-bastos.jpg   <- Seis de Bastos
+siete-de-bastos.jpg   <- Siete de Bastos
+ocho-de-bastos.jpg   <- Ocho de Bastos
+nueve-de-bastos.jpg   <- Nueve de Bastos
+diez-de-bastos.jpg   <- Diez de Bastos
+sota-de-bastos.jpg   <- Sota de Bastos
+caballo-de-bastos.jpg   <- Caballo de Bastos
+reina-de-bastos.jpg   <- Reina de Bastos
+rey-de-bastos.jpg   <- Rey de Bastos
+as-de-copas.jpg   <- As de Copas
+dos-de-copas.jpg   <- Dos de Copas
+tres-de-copas.jpg   <- Tres de Copas
+cuatro-de-copas.jpg   <- Cuatro de Copas
+cinco-de-copas.jpg   <- Cinco de Copas
+seis-de-copas.jpg   <- Seis de Copas
+siete-de-copas.jpg   <- Siete de Copas
+ocho-de-copas.jpg   <- Ocho de Copas
+nueve-de-copas.jpg   <- Nueve de Copas
+diez-de-copas.jpg   <- Diez de Copas
+sota-de-copas.jpg   <- Sota de Copas
+caballo-de-copas.jpg   <- Caballo de Copas
+reina-de-copas.jpg   <- Reina de Copas
+rey-de-copas.jpg   <- Rey de Copas
+as-de-espadas.jpg   <- As de Espadas
+dos-de-espadas.jpg   <- Dos de Espadas
+tres-de-espadas.jpg   <- Tres de Espadas
+cuatro-de-espadas.jpg   <- Cuatro de Espadas
+cinco-de-espadas.jpg   <- Cinco de Espadas
+seis-de-espadas.jpg   <- Seis de Espadas
+siete-de-espadas.jpg   <- Siete de Espadas
+ocho-de-espadas.jpg   <- Ocho de Espadas
+nueve-de-espadas.jpg   <- Nueve de Espadas
+diez-de-espadas.jpg   <- Diez de Espadas
+sota-de-espadas.jpg   <- Sota de Espadas
+caballo-de-espadas.jpg   <- Caballo de Espadas
+reina-de-espadas.jpg   <- Reina de Espadas
+rey-de-espadas.jpg   <- Rey de Espadas
+as-de-oros.jpg   <- As de Oros
+dos-de-oros.jpg   <- Dos de Oros
+tres-de-oros.jpg   <- Tres de Oros
+cuatro-de-oros.jpg   <- Cuatro de Oros
+cinco-de-oros.jpg   <- Cinco de Oros
+seis-de-oros.jpg   <- Seis de Oros
+siete-de-oros.jpg   <- Siete de Oros
+ocho-de-oros.jpg   <- Ocho de Oros
+nueve-de-oros.jpg   <- Nueve de Oros
+diez-de-oros.jpg   <- Diez de Oros
+sota-de-oros.jpg   <- Sota de Oros
+caballo-de-oros.jpg   <- Caballo de Oros
+reina-de-oros.jpg   <- Reina de Oros
+rey-de-oros.jpg   <- Rey de Oros
+
+Proporción recomendada ~ 7:12 (ej. 350x600 px). Si falta una imagen, la app muestra la carta con emoji.
