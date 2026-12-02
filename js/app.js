@@ -15,6 +15,8 @@ import {
 } from "./ui/learn.js";
 import { renderSettingsView, bindSettingsEvents, validateBackupPayload } from "./ui/settings.js";
 
+const PASS_THRESHOLD = 80;
+
 const appEl = document.querySelector("#app");
 let state = loadState();
 let currentView = "menu";
@@ -73,18 +75,21 @@ async function triggerPwaInstall() {
   deferredInstallPrompt.prompt();
   try {
     await deferredInstallPrompt.userChoice;
-  } catch (_) {
-    // Ignorado si el usuario cierra el diálogo
-  }
+  } catch (_) {}
   deferredInstallPrompt = null;
   render();
 }
 
-function setState(updater) {
-  const next = typeof updater === "function" ? updater(structuredClone(state)) : updater;
-  state = saveState(next);
+function cloneState(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function setState(updater, shouldRender = true) {
+  const draft = cloneState(state);
+  const next = typeof updater === "function" ? updater(draft) : updater;
+  state = saveState(next || draft);
   syncDocumentPreferences();
-  render();
+  if (shouldRender) render();
 }
 
 function navigate(view) {
@@ -99,8 +104,34 @@ function navigate(view) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+function canAccessLesson(lessonId) {
+  const lesson = LESSONS.find((l) => l.id === lessonId);
+  if (!lesson) return false;
+  const unlocked = new Set(state.progress.unlockedSections || ["sec-major"]);
+  if (!unlocked.has(lesson.sectionId)) return false;
+
+  const secLessons = LESSONS.filter((l) => l.sectionId === lesson.sectionId);
+  const idx = secLessons.findIndex((l) => l.id === lesson.id);
+  if (idx <= 0) return true;
+
+  const prevLesson = secLessons[idx - 1];
+  return Boolean(state.progress.completedLessons?.[prevLesson.id]);
+}
+
+function getNextLessonInSection(currentLessonId) {
+  const currentLesson = LESSONS.find((l) => l.id === currentLessonId);
+  if (!currentLesson) return null;
+  const secLessons = LESSONS.filter((l) => l.sectionId === currentLesson.sectionId);
+  const idx = secLessons.findIndex((l) => l.id === currentLesson.id);
+  if (idx >= 0 && idx < secLessons.length - 1) {
+    return secLessons[idx + 1];
+  }
+  return null;
+}
+
 function startLesson(lessonId) {
   clearQuizIntroTimer();
+  if (!canAccessLesson(lessonId)) return;
   const lesson = LESSONS.find((l) => l.id === lessonId);
   if (!lesson) return;
   activeLessonId = lesson.id;
@@ -128,6 +159,7 @@ function beginQuizWithIntro(sessionObj) {
 }
 
 function startLessonQuiz(lessonId) {
+  if (!canAccessLesson(lessonId)) return;
   const lesson = LESSONS.find((l) => l.id === lessonId);
   if (!lesson) return;
   beginQuizWithIntro({
@@ -135,7 +167,7 @@ function startLessonQuiz(lessonId) {
     targetId: lesson.id,
     sectionId: lesson.sectionId,
     title: lesson.titleEs,
-    passThreshold: 60,
+    passThreshold: PASS_THRESHOLD,
     questions: generateLessonQuiz(lesson),
     currentIndex: 0,
     answeredOptionId: null,
@@ -147,12 +179,17 @@ function startLessonQuiz(lessonId) {
 function startCumulativeExam(examId) {
   const exam = CUMULATIVE_EXAMS.find((e) => e.id === examId);
   if (!exam) return;
+  const unlocked = new Set(state.progress.unlockedSections || ["sec-major"]);
+  const secLessons = LESSONS.filter((l) => l.sectionId === exam.sectionId);
+  const allPassed = secLessons.every((l) => Boolean(state.progress.completedLessons?.[l.id]));
+  if (!unlocked.has(exam.sectionId) || !allPassed) return;
+
   beginQuizWithIntro({
     type: "cumulative",
     targetId: exam.id,
     sectionId: exam.sectionId,
     title: exam.titleEs,
-    passThreshold: exam.passThreshold || 80,
+    passThreshold: PASS_THRESHOLD,
     questions: generateCumulativeExam(exam),
     currentIndex: 0,
     answeredOptionId: null,
@@ -163,14 +200,15 @@ function startCumulativeExam(examId) {
 
 function finishQuizSession() {
   if (!quizSession) return;
-  const totalCount = quizSession.questions.length;
-  const scorePct = Math.round((quizSession.correctCount / totalCount) * 100);
-  const passed = scorePct >= quizSession.passThreshold;
-  const xpEarned = passed ? quizSession.correctCount * 15 : quizSession.correctCount * 5;
+  const session = quizSession;
+  const totalCount = session.questions.length;
+  const scorePct = Math.round((session.correctCount / totalCount) * 100);
+  const passed = scorePct >= PASS_THRESHOLD;
+  const xpEarned = passed ? session.correctCount * 15 : session.correctCount * 5;
 
   const failedLessonIds = Array.from(
     new Set(
-      quizSession.failedCardIds
+      session.failedCardIds
         .map((cid) => LESSONS.find((l) => l.cardIds.includes(cid))?.id)
         .filter(Boolean)
     )
@@ -180,48 +218,62 @@ function finishQuizSession() {
     .filter(Boolean);
 
   setState((draft) => {
-    draft.progress.xp += xpEarned;
+    draft.progress.xp = (draft.progress.xp || 0) + xpEarned;
     recordDailyActivity(draft.progress);
 
+    if (!Array.isArray(draft.progress.quizHistory)) {
+      draft.progress.quizHistory = [];
+    }
+    draft.progress.quizHistory.push({
+      targetId: session.targetId,
+      type: session.type,
+      scorePct,
+      passed,
+      date: new Date().toISOString()
+    });
+
     if (passed) {
-      draft.progress.completedLessons[quizSession.targetId] = {
+      const prevBest = draft.progress.completedLessons[session.targetId]?.bestScore || 0;
+      draft.progress.completedLessons[session.targetId] = {
         completedAt: new Date().toISOString(),
-        bestScore: Math.max(
-          scorePct,
-          draft.progress.completedLessons[quizSession.targetId]?.bestScore || 0
-        )
+        bestScore: Math.max(scorePct, prevBest)
       };
 
-      if (quizSession.type === "lesson") {
-        const lesson = LESSONS.find((l) => l.id === quizSession.targetId);
+      if (session.type === "lesson") {
+        const lesson = LESSONS.find((l) => l.id === session.targetId);
         if (lesson) {
-          const learned = new Set(draft.progress.learnedCards);
+          const learned = new Set(draft.progress.learnedCards || []);
           lesson.cardIds.forEach((cid) => learned.add(cid));
           draft.progress.learnedCards = Array.from(learned);
         }
-      } else if (quizSession.type === "cumulative") {
-        const section = SECTIONS.find((s) => s.id === quizSession.sectionId);
+      } else if (session.type === "cumulative") {
+        const section = SECTIONS.find((s) => s.id === session.sectionId);
         if (section && section.unlocksSectionId) {
-          const unlocked = new Set(draft.progress.unlockedSections);
+          const unlocked = new Set(draft.progress.unlockedSections || ["sec-major"]);
           unlocked.add(section.unlocksSectionId);
           draft.progress.unlockedSections = Array.from(unlocked);
         }
       }
     }
-  });
+    return draft;
+  }, false);
+
+  const nextLesson = session.type === "lesson" ? getNextLessonInSection(session.targetId) : null;
 
   quizResult = {
-    type: quizSession.type,
-    targetId: quizSession.targetId,
-    title: quizSession.title,
-    isCumulative: quizSession.type === "cumulative",
+    type: session.type,
+    targetId: session.targetId,
+    title: session.title,
+    isCumulative: session.type === "cumulative",
     scorePct,
-    correctCount: quizSession.correctCount,
+    correctCount: session.correctCount,
     totalCount,
     passed,
     xpEarned,
-    failedLessons
+    failedLessons,
+    nextLesson
   };
+  quizSession = null;
   learnMode = "result";
   render();
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -402,6 +454,7 @@ function render() {
             draft.progress.xp += 30;
           }
           draft.progress.learnedCards = Array.from(current);
+          return draft;
         });
       }
     });
@@ -478,6 +531,11 @@ function render() {
           finishQuizSession();
         }
       },
+      onGoNextLesson: () => {
+        if (quizResult?.nextLesson) {
+          startLesson(quizResult.nextLesson.id);
+        }
+      },
       onRetryQuiz: () => {
         if (!quizResult) return;
         if (quizResult.type === "lesson") {
@@ -492,7 +550,8 @@ function render() {
       onSaveName: (name) => {
         setState((draft) => {
           draft.profile.name = name.trim().slice(0, 60);
-        });
+          return draft;
+        }, false);
         settingsFeedback = {
           type: "ok",
           text: t(state.settings.language, "nameSavedMsg")
@@ -502,11 +561,13 @@ function render() {
       onChangeLanguage: (newLang) => {
         setState((draft) => {
           draft.settings.language = newLang;
+          return draft;
         });
       },
       onChangeTheme: (newTheme) => {
         setState((draft) => {
           draft.settings.theme = newTheme;
+          return draft;
         });
       },
       onExportData: exportBackup,
@@ -520,7 +581,7 @@ function render() {
           ...DEFAULT_STATE,
           profile: { name: draft.profile.name },
           settings: { ...draft.settings }
-        }));
+        }), false);
         confirmResetState = false;
         settingsFeedback = {
           type: "ok",

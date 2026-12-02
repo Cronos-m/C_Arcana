@@ -64,36 +64,42 @@ export function renderLearnHomeView({ state }) {
   const tipBody = lang === "en" ? tip.bodyEn : lang === "fr" ? tip.bodyFr : tip.bodyEs;
 
   const sectionsHtml = SECTIONS.map((sec) => {
-    const isUnlocked = unlocked.has(sec.id);
+    const isSectionUnlocked = unlocked.has(sec.id);
     const secLessons = LESSONS.filter((l) => l.sectionId === sec.id);
     const exam = CUMULATIVE_EXAMS.find((e) => e.id === sec.examId);
+    const allLessonsPassed = secLessons.every((l) => Boolean(completed[l.id]));
     const examDone = exam ? Boolean(completed[exam.id]) : false;
     const secText = localizedSection(sec, lang);
 
     const lessonsHtml = secLessons
-      .map((les) => {
+      .map((les, idx) => {
         const done = Boolean(completed[les.id]);
+        const prevLesson = idx > 0 ? secLessons[idx - 1] : null;
+        const prevPassed = prevLesson ? Boolean(completed[prevLesson.id]) : true;
+        const canAccessLesson = isSectionUnlocked && prevPassed;
+
         return `
           <button
             type="button"
             class="lesson-item ${done ? "done" : ""}"
             style="--sec-color:${sec.color};"
             data-start-lesson="${les.id}"
-            ${isUnlocked ? "" : "disabled"}
+            ${canAccessLesson ? "" : "disabled"}
           >
-            <span class="lesson-icon">${!isUnlocked ? "🔒" : done ? "✓" : les.order}</span>
+            <span class="lesson-icon">${!canAccessLesson ? "🔒" : done ? "✓" : les.order}</span>
             <span class="lesson-meta">
               <strong>${les.titleEs}</strong>
               <small>${les.subtitleEs} · ${t(lang, "cardsCount", { count: les.cardIds.length })}</small>
             </span>
             <span class="lesson-action-tag">${
-              !isUnlocked ? t(lang, "statusLocked") : done ? t(lang, "actionRepeat") : t(lang, "actionStudy")
+              !canAccessLesson ? t(lang, "statusLocked") : done ? t(lang, "actionRepeat") : t(lang, "actionStudy")
             }</span>
           </button>
         `;
       })
       .join("");
 
+    const canAccessExam = isSectionUnlocked && allLessonsPassed;
     const examHtml = exam
       ? `
         <button
@@ -101,15 +107,21 @@ export function renderLearnHomeView({ state }) {
           class="lesson-item exam-item ${examDone ? "done" : ""}"
           style="--sec-color:${sec.color};"
           data-start-exam="${exam.id}"
-          ${isUnlocked ? "" : "disabled"}
+          ${canAccessExam ? "" : "disabled"}
         >
           <span class="lesson-icon">${examDone ? "★" : "🎯"}</span>
           <span class="lesson-meta">
             <strong>${exam.titleEs}</strong>
-            <small>${!isUnlocked ? t(lang, "lockedExamDesc") : exam.descEs}</small>
+            <small>${
+              !isSectionUnlocked
+                ? t(lang, "lockedExamDesc")
+                : !allLessonsPassed
+                ? "Completa todas las lecciones anteriores de esta sección con al menos 80 % para habilitar la evaluación."
+                : exam.descEs
+            }</small>
           </span>
           <span class="lesson-action-tag">${
-            !isUnlocked ? t(lang, "statusLocked") : examDone ? t(lang, "actionRepeatExam") : t(lang, "actionExam")
+            !canAccessExam ? t(lang, "statusLocked") : examDone ? t(lang, "actionRepeatExam") : t(lang, "actionExam")
           }</span>
         </button>
       `
@@ -123,7 +135,7 @@ export function renderLearnHomeView({ state }) {
             <p class="muted" style="margin:4px 0 0;">${secText.desc}</p>
           </div>
           <span class="status-badge ${examDone ? "learned" : ""}">
-            ${examDone ? t(lang, "statusCompleted") : isUnlocked ? t(lang, "statusActive") : t(lang, "statusLocked")}
+            ${examDone ? t(lang, "statusCompleted") : isSectionUnlocked ? t(lang, "statusActive") : t(lang, "statusLocked")}
           </span>
         </div>
         <div class="lesson-list">
@@ -375,7 +387,8 @@ export function renderQuizResultView({ state, result }) {
     totalCount,
     passed,
     xpEarned,
-    failedLessons
+    failedLessons,
+    nextLesson
   } = result;
 
   const failedLessonsHtml =
@@ -398,6 +411,12 @@ export function renderQuizResultView({ state, result }) {
       `
       : "";
 
+  const isPerfectScore = scorePct === 100;
+  const primaryActionHtml =
+    isPerfectScore && nextLesson
+      ? `<button type="button" class="btn-primary" id="btn-go-next-lesson">Pasar a la siguiente lección: ${nextLesson.titleEs}</button>`
+      : `<button type="button" class="btn-primary" id="btn-retry-quiz">${t(lang, "retryQuizBtn")}</button>`;
+
   return `
     <section class="container">
       <div class="panel" style="text-align:center;">
@@ -405,10 +424,18 @@ export function renderQuizResultView({ state, result }) {
         <p class="muted">${title}</p>
         <div class="result-score ${passed ? "ok" : "bad"}">${scorePct}%</div>
         <p>${correctCount}/${totalCount} ${passed ? `· +${xpEarned} XP` : ""}</p>
-        ${isCumulative && !passed ? `<p class="muted">${t(lang, "min80Notice")}</p>` : ""}
+        ${
+          !passed
+            ? `<p class="muted">${
+                isCumulative
+                  ? t(lang, "min80Notice")
+                  : "Necesitas al menos 80 % para aprobar este quiz y desbloquear las cartas de la lección."
+              }</p>`
+            : ""
+        }
         ${failedLessonsHtml}
         <div class="action-stack" style="margin-top:16px;">
-          <button type="button" class="btn-primary" id="btn-retry-quiz">${t(lang, "retryQuizBtn")}</button>
+          ${primaryActionHtml}
           <button type="button" class="btn-secondary" id="btn-back-to-learn">${t(lang, "backToLessonsBtn")}</button>
         </div>
       </div>
@@ -455,6 +482,11 @@ export function bindLearnEvents(root, handlers) {
 
   const nextQuestion = root.querySelector("#btn-next-question");
   if (nextQuestion) nextQuestion.addEventListener("click", handlers.onNextQuestion);
+
+  const goNextLesson = root.querySelector("#btn-go-next-lesson");
+  if (goNextLesson && handlers.onGoNextLesson) {
+    goNextLesson.addEventListener("click", handlers.onGoNextLesson);
+  }
 
   const retryQuiz = root.querySelector("#btn-retry-quiz");
   if (retryQuiz) retryQuiz.addEventListener("click", handlers.onRetryQuiz);

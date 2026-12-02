@@ -1,4 +1,4 @@
-const CACHE_NAME = "arcana-shell-cache";
+const CACHE_NAME = "arcana-shell-v2";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -17,7 +17,6 @@ const CORE_ASSETS = [
   "./js/ui/menu.js",
   "./js/ui/collection.js",
   "./js/ui/learn.js",
-  "./js/ui/spread.js",
   "./js/ui/settings.js",
   "./js/app.js"
 ];
@@ -47,9 +46,9 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  const isCardImage = url.pathname.includes("/cards/");
+  const isStaticImage = url.pathname.includes("/cards/") || url.pathname.includes("/icons/");
 
-  if (isCardImage) {
+  if (isStaticImage) {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached;
@@ -65,26 +64,16 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Network-First para HTML, CSS y JS: usa la última versión si hay red, y caché si está offline
   event.respondWith(
-    caches.match(req).then((cached) => {
-      if (cached) {
-        fetch(req)
-          .then((res) => {
-            if (res && res.ok) {
-              const copy = res.clone();
-              caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-            }
-          })
-          .catch(() => {});
-        return cached;
-      }
-      return fetch(req).then((res) => {
+    fetch(req)
+      .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
         }
         return res;
-      });
-    })
+      })
+      .catch(() => caches.match(req))
   );
 });

@@ -31,7 +31,10 @@ export function normalizeState(raw) {
     profile: { ...DEFAULT_STATE.profile },
     settings: { ...DEFAULT_STATE.settings },
     progress: {
-      ...DEFAULT_STATE.progress,
+      xp: 0,
+      streak: 0,
+      bestStreak: 0,
+      lastActiveDate: "",
       activeDays: [],
       completedLessons: {},
       unlockedSections: ["sec-major"],
@@ -71,7 +74,7 @@ export function normalizeState(raw) {
         ? Math.floor(raw.progress.bestStreak)
         : base.progress.streak;
 
-    base.progress.lastActiveDate = sanitizeString(raw.progress.lastActiveDate, 30);
+    base.progress.lastActiveDate = sanitizeString(raw.progress.lastActiveDate, 60);
 
     if (Array.isArray(raw.progress.activeDays)) {
       base.progress.activeDays = raw.progress.activeDays
@@ -89,9 +92,7 @@ export function normalizeState(raw) {
 
     if (Array.isArray(raw.progress.unlockedSections)) {
       const cleanSections = raw.progress.unlockedSections.filter((s) => typeof s === "string");
-      base.progress.unlockedSections = cleanSections.length
-        ? Array.from(new Set(["sec-major", ...cleanSections]))
-        : ["sec-major"];
+      base.progress.unlockedSections = Array.from(new Set(["sec-major", ...cleanSections]));
     }
 
     if (Array.isArray(raw.progress.learnedCards)) {
@@ -122,13 +123,11 @@ export function saveState(state) {
   const clean = normalizeState(state);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
-  } catch (_) {
-    // Evita fallos si el almacenamiento local no está disponible
-  }
+  } catch (_) {}
   return clean;
 }
 
 export function applyTheme(theme) {
   const safeTheme = theme === "light" ? "light" : "dark";
-  document.documentElement.dataset.theme = safeTheme;
+  document.documentElement.setAttribute("data-theme", safeTheme);
 }
