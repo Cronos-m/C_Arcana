@@ -863,3 +863,18 @@ button {
 .bottom-nav button.active {
   color: var(--primary);
 }
+
+.app-footer {
+  width: 100%;
+  max-width: 920px;
+  margin: 24px auto 12px;
+  padding: 12px clamp(12px, 3vw, 24px) 0;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.app-footer p {
+  margin: 0;
+}

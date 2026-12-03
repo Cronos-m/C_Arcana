@@ -15,6 +15,7 @@ import {
 } from "./ui/learn.js";
 import { renderSettingsView, bindSettingsEvents, validateBackupPayload } from "./ui/settings.js";
 
+const APP_VERSION = "v1.0.0";
 const PASS_THRESHOLD = 80;
 
 const appEl = document.querySelector("#app");
@@ -118,13 +119,23 @@ function canAccessLesson(lessonId) {
   return Boolean(state.progress.completedLessons?.[prevLesson.id]);
 }
 
-function getNextLessonInSection(currentLessonId) {
-  const currentLesson = LESSONS.find((l) => l.id === currentLessonId);
-  if (!currentLesson) return null;
-  const secLessons = LESSONS.filter((l) => l.sectionId === currentLesson.sectionId);
-  const idx = secLessons.findIndex((l) => l.id === currentLesson.id);
-  if (idx >= 0 && idx < secLessons.length - 1) {
-    return secLessons[idx + 1];
+function getNextLessonAfterTarget(type, targetId, sectionId) {
+  if (type === "lesson") {
+    const currentLesson = LESSONS.find((l) => l.id === targetId);
+    if (!currentLesson) return null;
+    const secLessons = LESSONS.filter((l) => l.sectionId === currentLesson.sectionId);
+    const idx = secLessons.findIndex((l) => l.id === currentLesson.id);
+    if (idx >= 0 && idx < secLessons.length - 1) {
+      return secLessons[idx + 1];
+    }
+    return null;
+  }
+
+  if (type === "cumulative") {
+    const section = SECTIONS.find((s) => s.id === sectionId);
+    if (section?.unlocksSectionId) {
+      return LESSONS.find((l) => l.sectionId === section.unlocksSectionId) || null;
+    }
   }
   return null;
 }
@@ -203,8 +214,8 @@ function finishQuizSession() {
   const session = quizSession;
   const totalCount = session.questions.length;
   const scorePct = Math.round((session.correctCount / totalCount) * 100);
-  const passed = scorePct >= PASS_THRESHOLD;
-  const xpEarned = passed ? session.correctCount * 15 : session.correctCount * 5;
+  const passed = scorePct > PASS_THRESHOLD;
+  const xpEarned = Math.max(10, passed ? session.correctCount * 15 : session.correctCount * 5);
 
   const failedLessonIds = Array.from(
     new Set(
@@ -258,7 +269,8 @@ function finishQuizSession() {
     return draft;
   }, false);
 
-  const nextLesson = session.type === "lesson" ? getNextLessonInSection(session.targetId) : null;
+  const nextCandidate = getNextLessonAfterTarget(session.type, session.targetId, session.sectionId);
+  const nextLesson = passed && nextCandidate && canAccessLesson(nextCandidate.id) ? nextCandidate : null;
 
   quizResult = {
     type: session.type,
@@ -373,6 +385,21 @@ function renderTopbar(lang) {
   `;
 }
 
+function renderFooter(lang) {
+  const byLine =
+    lang === "en"
+      ? `Arcana ${APP_VERSION} · Made by Cronos`
+      : lang === "fr"
+      ? `Arcana ${APP_VERSION} · Créé par Cronos`
+      : `Arcana ${APP_VERSION} · Hecho por Cronos`;
+
+  return `
+    <footer class="app-footer">
+      <p>${byLine}</p>
+    </footer>
+  `;
+}
+
 function renderBottomNav(lang) {
   return `
     <nav class="bottom-nav" aria-label="Navegación principal">
@@ -418,7 +445,7 @@ function render() {
     }
   }
 
-  appEl.innerHTML = `${renderTopbar(lang)}${renderInstallBanner(lang)}<main>${bodyHtml}</main>${renderBottomNav(lang)}`;
+  appEl.innerHTML = `${renderTopbar(lang)}${renderInstallBanner(lang)}<main>${bodyHtml}</main>${renderFooter(lang)}${renderBottomNav(lang)}`;
 
   const installBtn = appEl.querySelector("#btn-pwa-install");
   if (installBtn) installBtn.addEventListener("click", triggerPwaInstall);
@@ -441,22 +468,8 @@ function render() {
   if (currentView === "menu") {
     bindMenuEvents(appEl, {
       onNavigate: navigate,
-      onSimulateSample: () => {
-        setState((draft) => {
-          const sampleIds = ["major-0", "major-1", "major-2"];
-          const current = new Set(draft.progress.learnedCards);
-          const hasAll = sampleIds.every((id) => current.has(id));
-          if (hasAll) {
-            sampleIds.forEach((id) => current.delete(id));
-            draft.progress.xp = Math.max(0, draft.progress.xp - 30);
-          } else {
-            sampleIds.forEach((id) => current.add(id));
-            draft.progress.xp += 30;
-          }
-          draft.progress.learnedCards = Array.from(current);
-          return draft;
-        });
-      }
+      onQuickLesson: startLesson,
+      onQuickExam: startCumulativeExam
     });
   } else if (currentView === "collection") {
     bindCollectionEvents(appEl, {

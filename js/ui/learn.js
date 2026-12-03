@@ -116,7 +116,7 @@ export function renderLearnHomeView({ state }) {
               !isSectionUnlocked
                 ? t(lang, "lockedExamDesc")
                 : !allLessonsPassed
-                ? "Completa todas las lecciones anteriores de esta sección con al menos 80 % para habilitar la evaluación."
+                ? "Completa todas las lecciones anteriores de esta sección con más del 80 % para habilitar la evaluación."
                 : exam.descEs
             }</small>
           </span>
@@ -411,11 +411,9 @@ export function renderQuizResultView({ state, result }) {
       `
       : "";
 
-  const isPerfectScore = scorePct === 100;
-  const primaryActionHtml =
-    isPerfectScore && nextLesson
-      ? `<button type="button" class="btn-primary" id="btn-go-next-lesson">Pasar a la siguiente lección: ${nextLesson.titleEs}</button>`
-      : `<button type="button" class="btn-primary" id="btn-retry-quiz">${t(lang, "retryQuizBtn")}</button>`;
+  const nextLessonBtnHtml = nextLesson
+    ? `<button type="button" class="btn-primary" id="btn-go-next-lesson">Siguiente lección: ${nextLesson.titleEs}</button>`
+    : "";
 
   return `
     <section class="container">
@@ -429,14 +427,15 @@ export function renderQuizResultView({ state, result }) {
             ? `<p class="muted">${
                 isCumulative
                   ? t(lang, "min80Notice")
-                  : "Necesitas al menos 80 % para aprobar este quiz y desbloquear las cartas de la lección."
+                  : "Debes superar el 80 % para aprobar este quiz y desbloquear las cartas de la lección."
               }</p>`
             : ""
         }
         ${failedLessonsHtml}
         <div class="action-stack" style="margin-top:16px;">
-          ${primaryActionHtml}
-          <button type="button" class="btn-secondary" id="btn-back-to-learn">${t(lang, "backToLessonsBtn")}</button>
+          ${nextLessonBtnHtml}
+          <button type="button" class="${nextLesson ? "btn-secondary" : "btn-primary"}" id="btn-retry-quiz">${t(lang, "retryQuizBtn")}</button>
+          <button type="button" class="btn-secondary" data-nav="menu">← ${t(lang, "navMenu")}</button>
         </div>
       </div>
     </section>
@@ -490,9 +489,6 @@ export function bindLearnEvents(root, handlers) {
 
   const retryQuiz = root.querySelector("#btn-retry-quiz");
   if (retryQuiz) retryQuiz.addEventListener("click", handlers.onRetryQuiz);
-
-  const backLearn = root.querySelector("#btn-back-to-learn");
-  if (backLearn) backLearn.addEventListener("click", handlers.onBackToLearnHome);
 
   root.querySelectorAll("[data-review-lesson]").forEach((btn) => {
     btn.addEventListener("click", () => {
